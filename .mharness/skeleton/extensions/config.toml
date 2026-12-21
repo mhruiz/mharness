@@ -1,0 +1,8 @@
+# What this project changes from .mharness/defaults.toml. `mh config` shows every value and where it comes from;
+# `mh config <section.key> <value>` writes one here.
+
+[project]
+language = "en"          # feat/task content, commit messages, user-facing docs (harness files are always English)
+main_branch = "main"
+code_roots = []          # folders with source code
+test_command = ""        # runs the whole test suite; a task is not handed over nor sealed while it fails ("none" = no tests)

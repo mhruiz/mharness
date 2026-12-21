@@ -1,0 +1,9 @@
+#!/bin/sh
+# mharness guardian on commit. Installed by `.mharness/bin/mh hooks install`
+# (here via `git config core.hooksPath .mharness/hooks`). Blocks the commit on harness violations.
+root="$(git rev-parse --show-toplevel)"
+if ! command -v uv >/dev/null 2>&1; then
+  echo "mharness: 'uv' not found (https://docs.astral.sh/uv/). Install it; do not bypass with --no-verify." >&2
+  exit 1
+fi
+exec uv run --quiet --script "$root/.mharness/bin/check_harness.py"

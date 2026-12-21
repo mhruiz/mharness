@@ -1,0 +1,4 @@
+# mharness: LF in harness files (hooks and markers survive Windows checkouts)
+.mharness/** text eol=lf
+.mharness/bin/*.cmd text eol=crlf
+BOOTSTRAP.md text eol=lf

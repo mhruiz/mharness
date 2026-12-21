@@ -1,0 +1,12 @@
+# Example: copy to .github/workflows/mharness-check.yml (adapt to your CI).
+name: mharness-check
+on: [pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }          # needed to verify hashes and ancestry
+      - uses: astral-sh/setup-uv@v6
+      # --with jsonschema adds the formal schema validation on top of the built-in checks
+      - run: uv run --with jsonschema --script .mharness/bin/check_harness.py --base origin/${{ github.base_ref }} --strict

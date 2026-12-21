@@ -1,0 +1,6 @@
+# mharness: temporary files (secretary digests, context packets, verification scripts)
+.mharness/scratch/*
+!.mharness/scratch/.gitkeep
+# mharness: machine-local notes (paths, ports, how to run here)
+.mharness/LOCAL.md
+__pycache__/

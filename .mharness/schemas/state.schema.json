@@ -1,0 +1,133 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.invalid/mharness/state.schema.json",
+  "title": "mharness state.json",
+  "description": "Machine state of mharness (.mharness_progress/state/state.json). Source of truth for statuses, hashes, goals and next_role. Mutate it with `.mharness/bin/mh`, not by hand.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "goals", "features"],
+  "properties": {
+    "schema_version": { "const": 4 },
+    "goals": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/goalId" },
+      "additionalProperties": { "$ref": "#/definitions/goal" }
+    },
+    "module_debt": { "type": "array", "items": { "type": "string" }, "uniqueItems": true,
+      "description": "Code folders whose MODULE.md was missing or filler when the project took the rule on (`mh modules accept`, `mh upgrade`). `mh task ok` takes out the paid ones; nothing puts one in." },
+    "sketch_skills": { "type": "array", "items": { "type": "string" }, "uniqueItems": true,
+      "description": "Skills proposed (`mh skill add`) and not yet verified. `mh task ok` takes them out when it seals the task that developed them." },
+    "features": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/featId" },
+      "additionalProperties": { "$ref": "#/definitions/feature" }
+    }
+  },
+  "definitions": {
+    "featId": {
+      "description": "Built-in: feat-{sanitized branch}-{NNN sequential}-{8 hex}. Or what the project's [ids] makes.",
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "^feat-[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+    },
+    "goalId": { "type": "string", "maxLength": 80, "pattern": "^goal-[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$" },
+    "taskId": { "type": "string", "pattern": "^T[0-9]{2,}$" },
+    "commit": { "description": "git hash (>=10 hex). SHA-1 or SHA-256.", "type": "string", "pattern": "^[0-9a-f]{10,64}$" },
+    "commitOrNull": { "oneOf": [{ "$ref": "#/definitions/commit" }, { "type": "null" }] },
+    "role": { "enum": ["planner", "implementer", "verifier", "maintainer", "user", "none"] },
+    "goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "status", "feats"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "num": { "type": "integer", "minimum": 1, "description": "Order of the goal (older goals: read from the id)." },
+        "status": { "enum": ["active", "done", "dropped"] },
+        "feats": { "description": "Roadmap order of the goal's feats.", "type": "array", "items": { "$ref": "#/definitions/featId" }, "uniqueItems": true }
+      }
+    },
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "branch", "goal", "status", "planned_commit", "closed_commit", "next_role", "handoff_note", "tasks"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "branch": { "type": "string", "minLength": 1 },
+        "num": { "type": "integer", "minimum": 1, "description": "Sequential number for the roadmap order (older feats: read from the id)." },
+        "after": { "$ref": "#/definitions/featId", "description": "Roadmap order: right behind this feat of the same goal (`mh feat new --after`)." },
+        "named": { "enum": ["template", "script"], "description": "The id came from the project's [ids], not the built-in scheme." },
+        "goal": { "oneOf": [{ "$ref": "#/definitions/goalId" }, { "type": "null" }] },
+        "status": { "enum": ["sketch", "planned", "in_progress", "closing", "done", "blocked", "cancelled"] },
+        "planned_commit": { "$ref": "#/definitions/commitOrNull" },
+        "closed_commit": { "$ref": "#/definitions/commitOrNull" },
+        "next_role": { "$ref": "#/definitions/role" },
+        "handoff_note": { "type": "string" },
+        "relates_to": { "type": "array", "items": { "$ref": "#/definitions/featId" }, "uniqueItems": true },
+        "blocked_reason": { "type": ["string", "null"] },
+        "tasks": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/definitions/taskId" },
+          "additionalProperties": { "$ref": "#/definitions/task" }
+        }
+      },
+      "allOf": [
+        {
+          "description": "Hash paradox: planned_commit may be null only before work starts.",
+          "if": { "properties": { "status": { "enum": ["in_progress", "closing", "done"] } } },
+          "then": { "properties": { "planned_commit": { "$ref": "#/definitions/commit" } } }
+        },
+        {
+          "description": "closing/done: closed_commit is the HEAD verified in the verifier's feat pass. Otherwise null.",
+          "if": { "properties": { "status": { "enum": ["closing", "done"] } } },
+          "then": { "properties": { "closed_commit": { "$ref": "#/definitions/commit" } } },
+          "else": { "properties": { "closed_commit": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "done" } } },
+          "then": { "properties": { "next_role": { "enum": ["planner", "user", "none"] } } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "closing" } } },
+          "then": { "properties": { "next_role": { "const": "maintainer" } } }
+        }
+      ]
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "status", "depends_on", "parallel_group", "planned_commit", "closed_commit", "ko_count"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["todo", "in_progress", "in_verification", "done", "blocked", "cancelled"] },
+        "depends_on": { "type": "array", "items": { "$ref": "#/definitions/taskId" }, "uniqueItems": true },
+        "parallel_group": { "type": ["string", "null"], "minLength": 1 },
+        "planned_commit": { "$ref": "#/definitions/commitOrNull" },
+        "closed_commit": { "$ref": "#/definitions/commitOrNull" },
+        "closed_at": { "type": ["string", "null"], "description": "YYYY-MM-DD, set by `mh task ok`." },
+        "ko_count": { "type": "integer", "minimum": 0, "description": "KO rounds since the last (re)plan. Reset by the planner on replan." },
+        "escalations": { "type": "integer", "minimum": 0, "default": 0 },
+        "skills": { "type": "object", "description": "Skills the planner assigned to this task: name -> roles that get it.",
+          "additionalProperties": { "type": "array", "items": { "enum": ["implementer", "verifier"] }, "minItems": 1, "uniqueItems": true } },
+        "started_commit": { "$ref": "#/definitions/commit", "description": "HEAD at the first `mh task start`: from there on, every commit counts for the scope." },
+        "asked": { "type": "string", "description": "Fingerprint of what the task file asks for, as agreed with the planner (`mh plan record`, and every command that takes the reason of a change)." },
+        "tier": { "enum": ["low", "high"], "description": "Implementer tier chosen by the planner (missing = high). A low task runs on the high model from KO round 2 on, unless its first KO had ko_fix = low." },
+        "ko_fix": { "enum": ["low", "high"], "description": "Size of the fix the last KO asks for (`mh task ko --fix`, default high). Removed on replan." },
+        "stats": { "type": "object", "description": "Real size of the task, from its tagged commits; written by `mh task submit`.",
+          "properties": { "commits": { "type": "integer" }, "files": { "type": "integer" }, "added": { "type": "integer" }, "deleted": { "type": "integer" } } },
+        "kind": { "enum": ["code", "docs", "chore"], "description": "What the task changes (missing = code). docs/chore tasks change no code: executable checks stand in for unit tests." },
+        "blocked_reason": { "type": ["string", "null"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": ["in_progress", "in_verification", "done"] } } },
+          "then": { "properties": { "planned_commit": { "$ref": "#/definitions/commit" } } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "done" } } },
+          "then": { "properties": { "closed_commit": { "$ref": "#/definitions/commit" } } },
+          "else": { "properties": { "closed_commit": { "type": "null" } } }
+        }
+      ]
+    }
+  }
+}
